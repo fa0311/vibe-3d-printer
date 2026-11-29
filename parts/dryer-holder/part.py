@@ -31,7 +31,9 @@ TOP = BAR_R + SADDLE  # 受けの上面の高さ
 # ---- 背板と脚 (壁に当たって、前へ回るのを止める) ----
 PAD = 4.0             # 背板の厚み
 PAD_DROP = 50.0       # 背板が棒の中心より下へ伸びる長さ (長いほど壁を押す力が小さい)
-LEG = 5.0             # 背板と棒の所をつなぐ斜めの脚の太さ
+ROOF = 6.0            # 背板と棒の所をつなぐ、上の板の厚み
+GUSSET = 14.0         # 背板と上の板の角の補強 (三角)。フックに掛けたコードの束が通る高さより上で終える。
+                      # 1 回目は背板の下の端から棒の裏まで斜めの脚を渡して、コードの束が脚に当たって掛からなかった
 
 # ---- 持ち手の入る U 字 ----
 SLOT = HANDLE_D + 2.5                       # U 字の幅。持ち手は少し細くなるだけなので、ゆるめ
@@ -39,10 +41,12 @@ PRONG = 6.0           # U 字の左右の腕の幅
 WIDTH = SLOT + 2 * PRONG                    # 本体の幅 (x)
 NECK = 6.5            # 棒の穴と U 字の間の肉
 HANDLE_Y = GAP + BAR_D / 2 + BAR_R + NECK + SLOT / 2   # 持ち手の中心 (壁からの距離)
-REACH = HANDLE_D / 2  # 腕の先が持ち手の中心より手前へ出る長さ (持ち手の手前の面まで)
-SEAT = 3.5            # 頭が載るくぼみの深さ (頭が手前へ滑らないように)
+REACH = 29.0          # 腕の先が持ち手の中心より手前へ出る長さ。頭のくぼみの手前の縁まで
+SEAT = 12.0           # 頭が載るくぼみの深さ。1 回目は 3.5 mm で「浅すぎて頭が落ちそう」と言われた
+RISE = 8.5            # くぼみを深くするために、頭の載る所だけ上面を持ち上げる高さ
+LIP = 2.0             # くぼみの縁の、平らな所の幅
 SEAT_R = HEAD_D / 2 + 0.4
-LEAD = 2.0            # U 字の上の縁の面取り (持ち手の付け根の丸みを逃がす)
+LEAD = 2.0            # U 字の上の縁を一段広げる幅と深さ (持ち手の付け根の丸みを逃がす)
 
 # ---- コードを掛けるフック ----
 HOOK_W = 28.0         # フックの幅 (x)。太いコードの束が食い込まないよう広め
@@ -73,13 +77,22 @@ def _foot(z: float):
     return pair if z < 0 else pair[::-1]
 
 
+def _seat_z() -> float:
+    """頭が載るくぼみの、筒の中心の高さ。"""
+    return TOP + RISE + SEAT_R - SEAT
+
+
 def _side_profile():
-    """本体を横から見た形 (y, z)。反時計回り。"""
+    """本体を横から見た形 (y, z)。反時計回り。刷るときに下を向く面は、どれも 45° より立っている。"""
     yb, r = _bar_y(), BAR_R
     back = yb - r                              # 棒の穴の壁側の面
-    leg_z = -PAD_DROP + (back - PAD)           # 脚の下の線 (45°) が穴の壁側の面に届く高さ
+    under = TOP - ROOF                         # 上の板の下面
     tip = HANDLE_Y + REACH
-    return [*_foot(-PAD_DROP), (PAD, -PAD_DROP), (back, leg_z), (back, 0), (tip, 0), (tip, TOP), *_foot(TOP)]
+    chord = math.sqrt(SEAT_R ** 2 - (SEAT_R - SEAT) ** 2)   # くぼみの幅の半分
+    rise = HANDLE_Y - chord - LIP              # 持ち上げた上面が始まる所
+    return [*_foot(-PAD_DROP), (PAD, -PAD_DROP), (PAD, under - GUSSET), (PAD + GUSSET, under),
+            (back - under, under), (back, 0),  # 棒の裏に当たる所。下面は 45° で上の板へ戻る
+            (tip, 0), (tip, TOP + RISE), (rise, TOP + RISE), (rise - RISE, TOP), *_foot(TOP)]
 
 
 def _bar_cut():
@@ -87,15 +100,6 @@ def _bar_cut():
     yb, r = _bar_y(), BAR_R
     c = r * math.cos(math.radians(45))
     return [(yb, 0), (yb + r * math.sqrt(2), 0), (yb + c, c)]
-
-
-def _window():
-    """背板・脚・上の板に囲まれた所の肉抜き (三角形に近い形)。刷るときの天井は、どれも 45° の斜面になる。"""
-    lo, hi = PAD + LEG, TOP - 6.0              # 背板から LEG 離す / 上の板を 6 mm 残す
-    shift = PAD_DROP - PAD - LEG * math.sqrt(2)  # 脚の太さを LEG にする線: z = y - shift
-    far = _bar_y() - BAR_R - LEG               # 棒の穴から LEG 離す
-    y = min(far, (hi + shift + far) / 2)       # 脚の線と、棒の穴の裏を通る 45° の天井の線が交わる所
-    return [(lo, lo - shift), (y, y - shift), (y - (hi - (y - shift)), hi), (lo, hi)]
 
 
 def _hook_profile():
@@ -119,17 +123,18 @@ def _use():
     body = _prism(_side_profile(), -half, half)
     body -= _prism(_bar_cut(), -half, half)
     body -= Pos(0, _bar_y(), 0) * Rot(0, 90, 0) * Cylinder(BAR_R, WIDTH + 2)
-    body -= _prism(_window(), -half, half)
 
-    # 持ち手の入る U 字 (上から下まで抜く) と、上の縁の面取り
+    # 持ち手の入る U 字 (上から下まで抜く)
     def slot(grow: float):
         r = SLOT / 2 + grow
-        return Pos(0, HANDLE_Y) * Circle(r) + Pos(0, HANDLE_Y + 30) * Rectangle(2 * r, 60)
+        return extrude(Pos(0, HANDLE_Y) * Circle(r) + Pos(0, HANDLE_Y + 40) * Rectangle(2 * r, 80), amount=TOP + RISE + 1)
 
-    body -= extrude(slot(0), amount=TOP + 1)
-    body -= loft([Plane.XY.offset(TOP - LEAD) * slot(0), Plane.XY.offset(TOP + 0.01) * slot(LEAD)])
-    # 頭が載るくぼみ (筒は棒と平行)
-    body -= Pos(0, HANDLE_Y, TOP + SEAT_R - SEAT) * Rot(0, 90, 0) * Cylinder(SEAT_R, WIDTH + 2)
+    def seat(grow: float):
+        return Pos(0, HANDLE_Y, _seat_z()) * Rot(0, 90, 0) * Cylinder(SEAT_R + grow, WIDTH + 2)
+
+    body -= slot(0)
+    body -= seat(0)                            # 頭が載るくぼみ (筒は棒と平行)
+    body -= slot(LEAD) & seat(LEAD)            # U 字の上の縁を一段広げる
 
     x0, x1 = (half, half + HOOK_W) if HOOK_SIDE > 0 else (-half - HOOK_W, -half)
     return body + _prism(_hook_profile(), x0, x1)
@@ -145,6 +150,6 @@ def assembly():
     holder = _use()
     bar = Pos(0, _bar_y(), 0) * Rot(0, 90, 0) * Cylinder(BAR_D / 2, 260)
     wall = Pos(0, -1, -40) * Box(260, 2, 260)
-    handle = Pos(0, HANDLE_Y, TOP - SEAT - 75) * Cylinder(HANDLE_D / 2, 150)
-    head = Pos(8, HANDLE_Y, TOP - SEAT + HEAD_D / 2) * Rot(0, 90, 0) * Cylinder(HEAD_D / 2, 90)
+    handle = Pos(0, HANDLE_Y, _seat_z() - SEAT_R - 75) * Cylinder(HANDLE_D / 2, 150)
+    head = Pos(8, HANDLE_Y, _seat_z()) * Rot(0, 90, 0) * Cylinder(HEAD_D / 2, 90)
     return Compound(children=[holder, bar, wall, handle, head])

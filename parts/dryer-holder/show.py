@@ -22,7 +22,7 @@ def _mesh(shape, name: str) -> pv.PolyData:
 
 def main() -> None:
     (HERE / "out").mkdir(exist_ok=True)
-    top = m.TOP - m.SEAT                       # 頭の下面の高さ
+    top = m._seat_z() - m.SEAT_R               # 頭の下面の高さ
     things = [
         (m._use(), "holder", "#f2a03d", 1.0),
         (Pos(-40, m._bar_y(), 0) * Rot(0, 90, 0) * Cylinder(m.BAR_D / 2, 330), "bar", "#8f98a3", 1.0),
