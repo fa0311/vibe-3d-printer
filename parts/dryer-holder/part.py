@@ -25,27 +25,28 @@ CORD_D = 7.8          # コードの太さ (長さは 1.5 m ほど。太くて�
 # ---- 棒に載る所 ----
 GAP = BAR_GAP + 0.2                         # 内側ジョウの読みは 0.2 mm ほど小さく出るので、その分を足す
 BAR_R = BAR_D / 2 + fit.CLEAR_SLIDE         # 棒の穴の半径
-SADDLE = 4.5          # 棒の上に載る板の厚み
+SADDLE = 7.0          # 棒の上に載る板の厚み。重みを全部ここで受け、層がはがれる向きに力がかかるので厚め (1 回目は 4.5)
 TOP = BAR_R + SADDLE  # 受けの上面の高さ
 
 # ---- 背板と脚 (壁に当たって、前へ回るのを止める) ----
 PAD = 4.0             # 背板の厚み
 PAD_DROP = 50.0       # 背板が棒の中心より下へ伸びる長さ (長いほど壁を押す力が小さい)
-ROOF = 6.0            # 背板と棒の所をつなぐ、上の板の厚み
+ROOF = 8.0            # 背板と棒の所をつなぐ、上の板の厚み
 GUSSET = 14.0         # 背板と上の板の角の補強 (三角)。フックに掛けたコードの束が通る高さより上で終える。
                       # 1 回目は背板の下の端から棒の裏まで斜めの脚を渡して、コードの束が脚に当たって掛からなかった
 
 # ---- 持ち手の入る U 字 ----
 SLOT = HANDLE_D + 2.5                       # U 字の幅。持ち手は少し細くなるだけなので、ゆるめ
-PRONG = 6.0           # U 字の左右の腕の幅
+PRONG = 8.0           # U 字の左右の腕の幅。手前の縁を高くしたので、腕も太くした (1 回目は 6)
 WIDTH = SLOT + 2 * PRONG                    # 本体の幅 (x)
 NECK = 6.5            # 棒の穴と U 字の間の肉
 HANDLE_Y = GAP + BAR_D / 2 + BAR_R + NECK + SLOT / 2   # 持ち手の中心 (壁からの距離)
-REACH = 29.0          # 腕の先が持ち手の中心より手前へ出る長さ。頭のくぼみの手前の縁まで
-SEAT = 12.0           # 頭が載るくぼみの深さ。1 回目は 3.5 mm で「浅すぎて頭が落ちそう」と言われた
-RISE = 8.5            # くぼみを深くするために、頭の載る所だけ上面を持ち上げる高さ
-LIP = 2.0             # くぼみの縁の、平らな所の幅
+FLOOR = SADDLE - 3.5 + BAR_R                # くぼみの底 (頭の下面) の高さ
+SEAT_BACK = 16.0      # くぼみの深さ、壁側。1 回目は前後とも 3.5 mm で「浅すぎて頭が落ちそう」と言われた
+SEAT_FRONT = 22.0     # くぼみの深さ、手前側。「特に手前側の高さ」を、と言われて高くした
 SEAT_R = HEAD_D / 2 + 0.4
+RAMP = 45.0           # 手前の縁は、この角度より先を筒に沿わせず、まっすぐな斜面にする (刷るときに下を向く面なので)
+LIP = 2.0             # くぼみの縁の、平らな所の幅
 LEAD = 2.0            # U 字の上の縁を一段広げる幅と深さ (持ち手の付け根の丸みを逃がす)
 
 # ---- コードを掛けるフック ----
@@ -53,7 +54,7 @@ HOOK_W = 28.0         # フックの幅 (x)。太いコードの束が食い込�
 HOOK_T = 8.0          # フックの腕の厚み
 HOOK_Z = -38.0        # フックの腕の上面の高さ。棒の下面との間を、コードが楽に通る
 HOOK_END = 38.0       # フックの先 (壁からの距離)。棒の裏より手前に出すと、上からかぶせるときに棒に当たる
-HOOK_TIP = 8.0        # 先の反りの高さ
+HOOK_TIP = 12.0       # 先の反りの高さ。硬いコードがはね出ないよう高め (1 回目は 8)
 HOOK_SIDE = -1        # フックの出る側: -1 = 壁に向かって右、1 = 左
 
 FOOT = 0.4            # ベッドに付く面の縁の面取り (上下の長い 2 辺)
@@ -79,7 +80,19 @@ def _foot(z: float):
 
 def _seat_z() -> float:
     """頭が載るくぼみの、筒の中心の高さ。"""
-    return TOP + RISE + SEAT_R - SEAT
+    return FLOOR + SEAT_R
+
+
+def _ramp(r: float):
+    """くぼみの手前で、筒の面がまっすぐな斜面に変わる点 (y, z)。"""
+    a = math.radians(RAMP)
+    return HANDLE_Y + r * math.sin(a), _seat_z() - r * math.cos(a)
+
+
+def _tip() -> float:
+    """腕の先 (壁からの距離)。斜面が SEAT_FRONT の高さに届く所に、平らな縁を足す。"""
+    y, z = _ramp(SEAT_R)
+    return y + (FLOOR + SEAT_FRONT - z) / math.tan(math.radians(RAMP)) + LIP
 
 
 def _side_profile():
@@ -87,12 +100,13 @@ def _side_profile():
     yb, r = _bar_y(), BAR_R
     back = yb - r                              # 棒の穴の壁側の面
     under = TOP - ROOF                         # 上の板の下面
-    tip = HANDLE_Y + REACH
-    chord = math.sqrt(SEAT_R ** 2 - (SEAT_R - SEAT) ** 2)   # くぼみの幅の半分
+    top = FLOOR + SEAT_BACK                    # くぼみの壁側の縁の高さ
+    chord = math.sqrt(SEAT_R ** 2 - (SEAT_R - SEAT_BACK) ** 2)
     rise = HANDLE_Y - chord - LIP              # 持ち上げた上面が始まる所
     return [*_foot(-PAD_DROP), (PAD, -PAD_DROP), (PAD, under - GUSSET), (PAD + GUSSET, under),
             (back - under, under), (back, 0),  # 棒の裏に当たる所。下面は 45° で上の板へ戻る
-            (tip, 0), (tip, TOP + RISE), (rise, TOP + RISE), (rise - RISE, TOP), *_foot(TOP)]
+            (_tip(), 0), (_tip(), FLOOR + SEAT_FRONT), (HANDLE_Y, FLOOR + SEAT_FRONT), (HANDLE_Y, top),
+            (rise, top), (rise - (top - TOP), TOP), *_foot(TOP)]
 
 
 def _bar_cut():
@@ -125,15 +139,22 @@ def _use():
     body -= Pos(0, _bar_y(), 0) * Rot(0, 90, 0) * Cylinder(BAR_R, WIDTH + 2)
 
     # 持ち手の入る U 字 (上から下まで抜く)
+    high = FLOOR + SEAT_FRONT + 1
+
     def slot(grow: float):
         r = SLOT / 2 + grow
-        return extrude(Pos(0, HANDLE_Y) * Circle(r) + Pos(0, HANDLE_Y + 40) * Rectangle(2 * r, 80), amount=TOP + RISE + 1)
+        return extrude(Pos(0, HANDLE_Y) * Circle(r) + Pos(0, HANDLE_Y + 50) * Rectangle(2 * r, 100), amount=high)
 
     def seat(grow: float):
-        return Pos(0, HANDLE_Y, _seat_z()) * Rot(0, 90, 0) * Cylinder(SEAT_R + grow, WIDTH + 2)
+        """頭が載るくぼみ (筒は棒と平行)。手前は筒の面から 45° の斜面へ続く。"""
+        r = SEAT_R + grow
+        (y, z), c = _ramp(r), _seat_z()
+        d = 80 * math.cos(math.radians(RAMP)), 80 * math.sin(math.radians(RAMP))
+        wedge = _prism([(HANDLE_Y, c), (y, z), (y + d[0], z + d[1]), (HANDLE_Y, c + 120)], -half - 1, half + 1)
+        return Pos(0, HANDLE_Y, c) * Rot(0, 90, 0) * Cylinder(r, WIDTH + 2) + wedge
 
     body -= slot(0)
-    body -= seat(0)                            # 頭が載るくぼみ (筒は棒と平行)
+    body -= seat(0)
     body -= slot(LEAD) & seat(LEAD)            # U 字の上の縁を一段広げる
 
     x0, x1 = (half, half + HOOK_W) if HOOK_SIDE > 0 else (-half - HOOK_W, -half)
