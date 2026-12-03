@@ -264,6 +264,13 @@ Bambu Studio 自体のログイン (Bambu のトークン。Google の情報で�
   展開済みの Bambu Studio は残るが、apt で入れた物、`/tmp`、動いていた仮想画面と Bambu Studio は消える。
   スライスが終了コード 127 (`libwebkit2gtk-4.1.so.0` が見つからない) で失敗したら、`scripts/setup.sh` をもう一度流す。
   プリンタは Bambu Studio とは別に動くので、送信済みの印刷は止まらない。
+- 2026-12-03 には、リポジトリ以外のホームも消えていた (Bambu Studio 本体、`~/.config/BambuStudio` のログイン、
+  `printer.local.toml`)。そのときは `scripts/setup.sh` → `v3d slice fit-test` → `studio-gui.sh open` の順に戻す。
+  初回の起動では次が出る: SSL 証明書の確認 (Remember にチェックして Yes) → Setup Wizard
+  (Get Started → 地域は Asia-Pacific → 利用データの提供は Skip → 機種とフィラメントは既定のまま Next →
+  Bambu Network plug-in は入れたまま Finish。これが無いとクラウドへ送れない)。
+  終わると画面が A1 (mini ではない) の空の状態になるので、`open` で開き直す。そのあとログイン (下の「ログイン」) をして、
+  送信ダイアログに出るプリンタ名を `printer.local.toml` の `[cloud] device_name` に書き直す。
 
 ## git
 
