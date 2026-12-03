@@ -236,6 +236,13 @@ Bambu アカウントが Google ログインの場合の手順。Google の認�
    今回のログイン以外のものが入っていないか持ち主に一言確認する。
 4. ログイン後に出る「Synchronization (プリセットをクラウドと同期するか)」は No。
 
+**待ち受けが切れる場合 (2026-12-03)**: Claude の返信が終わると、裏で動かしていた Bambu Studio と仮想画面が止められる
+ことがあった。その状態だと、持ち主がログインしても結果が届かない (ブラウザは `http://localhost:13618/?ticket=...` の
+ページで止まる)。そのときは、持ち主にそのアドレスを貼ってもらい、**同じ 1 回の作業の中で** Bambu Studio を起動 →
+Login/Register → Google ボタン → `ss` で待ち受けを確かめる → `curl` でそのアドレスを開く、まで続けてやる。
+券は待ち受けをやり直したあとでも通った。券の値はファイルにもコミットにも残さない。
+手元のブラウザ (スマホなど) でログインしても、同じく貼ってもらえば済む。
+
 ```
 https://bambulab.com/api/v1/user-service/user/tplogin?source=google&from=slicer&callback=https%3A%2F%2Fbambulab.com%2Fapi%2Fauth%2Fcallback%3FopenBy%3Dstudio%26from%3Dstudio%26source%3Dgoogle%26locale%3Den%26redirect_url%3Dhttp%253A%252F%252Flocalhost%253A13618%26slicerLoginType%3Dticket&consentBody=%7B%22version%22%3A1%2C%22scene%22%3A%22register_or_login%22%2C%22formList%22%3A%5B%7B%22formId%22%3A%22AccountTerms%22%2C%22op%22%3A%22Opt-in%22%7D%2C%7B%22formId%22%3A%22PrivacyPolicy%22%2C%22op%22%3A%22Opt-in%22%7D%5D%7D
 ```
