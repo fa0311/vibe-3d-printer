@@ -106,6 +106,41 @@ class Column:
         return self._axis.distance(x / width, (y - lean) / depth, z) * np.minimum(np.minimum(width, depth), 1.0)
 
 
+class Drum:
+    """縦に立った、角の丸い太鼓形 (ずんぐりした胴体など)。横はまっすぐな壁で、上と下の角だけ丸い。
+
+    radius: 半幅 / z0, z1: 底と天辺の高さ / round_top, round_bottom: 上と下の角の丸み (半径)
+    depth: 奥行きの倍率 (0.8 なら、横から見ると正面の 0.8 倍の厚み)
+    flare: 高さごとの幅の倍率 [(z, 倍率), ...]。裾を少し広げる、などに使う
+    dome: 天辺と底を、真ん中が縁よりこれだけ高い、ゆるい丸屋根にする (0 なら平ら)
+    """
+
+    def __init__(self, radius, z0, z1, round_top, round_bottom, depth=1.0, flare=None, dome=0.0):
+        self.dome = dome
+        from scipy.interpolate import PchipInterpolator
+
+        self.radius, self.z0, self.z1, self.depth = radius, z0, z1, depth
+        self.round_top, self.round_bottom = round_top, round_bottom
+        flare = flare or [(z0, 1.0), (z1, 1.0)]
+        self._flare = PchipInterpolator([z for z, _ in flare], [f for _, f in flare])
+        self._range = (flare[0][0], flare[-1][0])
+        self._widest = max(f for _, f in flare)
+
+    def bounds(self):
+        reach = self.radius * self._widest
+        return np.array([-reach, -reach, self.z0 - self.dome]), np.array([reach, reach, self.z1])
+
+    def distance(self, x, y, z):
+        scale = self._flare(np.clip(z, *self._range)).astype(np.float32)
+        r = np.sqrt((x / scale) ** 2 + (y / (scale * self.depth)) ** 2)
+        mid, half = (self.z0 + self.z1) / 2, (self.z1 - self.z0) / 2
+        rho = np.where(z > mid, np.float32(self.round_top), np.float32(self.round_bottom))
+        q0 = r - (self.radius - rho)
+        q1 = np.abs(z + self.dome * np.minimum(r / self.radius, 1.5) ** 2 - mid) - (half - rho)
+        d = np.sqrt(np.maximum(q0, 0) ** 2 + np.maximum(q1, 0) ** 2) + np.minimum(np.maximum(q0, q1), 0) - rho
+        return (d * min(self.depth, 1.0)).astype(np.float32)
+
+
 class Stencil:
     """正面から見た模様 (顔など)。mask (0/255 の画像) の白い所が模様。
 
